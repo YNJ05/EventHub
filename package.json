@@ -1,0 +1,25 @@
+{
+  "name": "eventhub",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "packages/*",
+    "functions/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node docs/conception-node/verify.cjs && node --test tests/unit.cjs",
+    "test:integration": "node tests/concurrency.cjs"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "prettier": "^3",
+    "typescript": "^5.9"
+  }
+}

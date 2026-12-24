@@ -1,0 +1,11 @@
+**
+!package*.json
+!tsconfig.json
+!apps/**
+!services/**
+!packages/**
+!tests/**
+!docs/conception-node/**
+**/node_modules
+**/dist
+!README.md

@@ -1,0 +1,655 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EventHub integration message v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "correlation_id",
+    "causation_id",
+    "occurred_at",
+    "traceparent",
+    "schema_version",
+    "type",
+    "payload"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "causation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^00-[a-f0-9]{32}-[a-f0-9]{16}-[a-f0-9]{2}$"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "type": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "date": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "str": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pos": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "zero": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "currency": {
+      "const": "MAD"
+    },
+    "ticket_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "tariffs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket_type_id",
+          "capacity",
+          "price_cents"
+        ],
+        "properties": {
+          "ticket_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "price_cents": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": {
+          "const": "EventPublished"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event_id",
+            "organizer_id",
+            "revision",
+            "starts_at",
+            "tariffs"
+          ],
+          "properties": {
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "organizer_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "revision": {
+              "$ref": "#/definitions/pos"
+            },
+            "starts_at": {
+              "$ref": "#/definitions/date"
+            },
+            "tariffs": {
+              "$ref": "#/definitions/tariffs"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "EventSuspended"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event_id",
+            "revision"
+          ],
+          "properties": {
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "revision": {
+              "$ref": "#/definitions/pos"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "EventCancelled"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event_id",
+            "revision"
+          ],
+          "properties": {
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "revision": {
+              "$ref": "#/definitions/pos"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "ChargeRequested"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "attempt_id",
+            "amount_cents",
+            "currency",
+            "payment_ref"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "attempt_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "amount_cents": {
+              "$ref": "#/definitions/zero"
+            },
+            "currency": {
+              "$ref": "#/definitions/currency"
+            },
+            "payment_ref": {
+              "$ref": "#/definitions/str"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "PaymentCaptured"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "attempt_id",
+            "amount_cents",
+            "currency",
+            "captured_at"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "attempt_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "amount_cents": {
+              "$ref": "#/definitions/zero"
+            },
+            "currency": {
+              "$ref": "#/definitions/currency"
+            },
+            "captured_at": {
+              "$ref": "#/definitions/date"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "PaymentDeclined"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "attempt_id",
+            "reason"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "attempt_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "reason": {
+              "$ref": "#/definitions/str"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "PaymentUnknown"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "attempt_id"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "attempt_id": {
+              "$ref": "#/definitions/uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "IssueTickets"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "event_id",
+            "owner_id",
+            "organizer_id",
+            "quantity"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "owner_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "organizer_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "quantity": {
+              "$ref": "#/definitions/pos"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "TicketIssued"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "ticket_id",
+            "event_id"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "ticket_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "TicketsIssued"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "ticket_ids"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "ticket_ids": {
+              "$ref": "#/definitions/ticket_ids"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "QrReady"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ticket_id",
+            "object_key"
+          ],
+          "properties": {
+            "ticket_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "object_key": {
+              "$ref": "#/definitions/str"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "RevokeTickets"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "reason"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "reason": {
+              "$ref": "#/definitions/str"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "TicketsRevoked"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "RevocationRejected"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "reason"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "reason": {
+              "$ref": "#/definitions/str"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "RefundRequested"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "attempt_id",
+            "refund_id",
+            "amount_cents",
+            "currency"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "attempt_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "refund_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "amount_cents": {
+              "$ref": "#/definitions/zero"
+            },
+            "currency": {
+              "$ref": "#/definitions/currency"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "PaymentRefunded"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "refund_id",
+            "amount_cents",
+            "currency"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "refund_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "amount_cents": {
+              "$ref": "#/definitions/zero"
+            },
+            "currency": {
+              "$ref": "#/definitions/currency"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "OrderCompleted"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "owner_id",
+            "event_id",
+            "starts_at"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "owner_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "starts_at": {
+              "$ref": "#/definitions/date"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "OrderCancelled"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order_id",
+            "owner_id",
+            "event_id"
+          ],
+          "properties": {
+            "order_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "owner_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "type": {
+          "const": "SalesSnapshotChanged"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event_id",
+            "organizer_id",
+            "revision",
+            "capacity",
+            "held",
+            "sold",
+            "captured_cents",
+            "refunded_cents"
+          ],
+          "properties": {
+            "event_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "organizer_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "revision": {
+              "$ref": "#/definitions/pos"
+            },
+            "capacity": {
+              "$ref": "#/definitions/zero"
+            },
+            "held": {
+              "$ref": "#/definitions/zero"
+            },
+            "sold": {
+              "$ref": "#/definitions/zero"
+            },
+            "captured_cents": {
+              "$ref": "#/definitions/zero"
+            },
+            "refunded_cents": {
+              "$ref": "#/definitions/zero"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

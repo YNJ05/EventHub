@@ -1,0 +1,16 @@
+{
+  "message_id": "f9327c2b-887c-4823-8b15-7868aed4e1f5",
+  "correlation_id": "f9463a51-84ec-4e4c-ba51-1a522b4f5670",
+  "causation_id": "69471452-876e-4759-bab6-6c5806108627",
+  "occurred_at": "2026-12-21T10:01:02Z",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "schema_version": 1,
+  "type": "PaymentCaptured",
+  "payload": {
+    "order_id": "cae64765-1e2a-4b54-bba4-27e90cb16d12",
+    "attempt_id": "51ac93d3-ba0b-4968-b7de-7b3409d753dd",
+    "amount_cents": 27000,
+    "currency": "MAD",
+    "captured_at": "2026-12-21T10:01:01Z"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@eventhub/booking",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@eventhub/contracts": "1.0.0",
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/platform-express": "^11",
+    "amqplib": "^0.10.9",
+    "pg": "^8",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8"
+  }
+}

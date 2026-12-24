@@ -1,0 +1,12 @@
+{
+  "name": "@eventhub/gateway",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/platform-express": "^11",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8"
+  }
+}

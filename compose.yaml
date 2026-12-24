@@ -1,0 +1,191 @@
+name: eventhub
+x-app: &app
+  init: true
+  read_only: true
+  cap_drop: [ ALL ]
+  security_opt: [ "no-new-privileges:true" ]
+  tmpfs: [ "/tmp:rw,noexec,nosuid,size=16m" ]
+  healthcheck:
+    test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health/ready').then(r=>process.exit(r.ok?0:1))" ]
+    interval: 5s
+    timeout: 3s
+    retries: 15
+x-db: &db
+  PGHOST: booking-db
+  PGDATABASE: booking
+  PGUSER: booking
+  PGPASSWORD: ${BOOKING_DB_PASSWORD:-local-demo-only}
+services:
+  booking-db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_DB: booking
+      POSTGRES_PASSWORD: ${BOOKING_DB_PASSWORD:-local-demo-only}
+    volumes: [ "booking-data:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-h", "127.0.0.1", "-U", "booking" ]
+      interval: 3s
+      retries: 20
+  booking:
+    restart: unless-stopped
+    <<: *app
+    build: { context: ., target: booking }
+    environment:
+      <<: *db
+      HOLD_TTL_SECONDS: ${HOLD_TTL_SECONDS:-600}
+      AMQP_URL: amqp://hub:${CATALOG_MQ_PASSWORD:-local-messaging}@rabbit
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY:-dev-only-gateway}
+    depends_on:
+      booking-db: { condition: service_healthy }
+      rabbit: {condition: service_healthy}
+  gateway:
+    <<: *app
+    build: { context: ., target: gateway }
+    environment:
+      BOOKING_URL: http://booking:8000
+      CATALOG_URL: http://catalog:8000
+      ACCOUNTS_URL: http://accounts:8000
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY:-dev-only-gateway}
+    ports: [ "127.0.0.1:${GATEWAY_PORT:-8082}:8000" ]
+    depends_on:
+      booking: { condition: service_healthy }
+      catalog: {condition: service_healthy}
+      accounts:
+        condition: service_healthy
+  integration:
+    build: { context: ., target: integration }
+    profiles: [ test ]
+    environment:
+      <<: *db
+      BASE_URL: http://gateway:8000
+      AUTH_MODE: ${AUTH_MODE:-local}
+      ACCOUNTS_DB_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-local-accounts}
+    depends_on:
+      gateway: { condition: service_healthy }
+  accounts-db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_USER: accounts
+      POSTGRES_DB: accounts
+      POSTGRES_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-local-accounts}
+    volumes:
+      - accounts-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD
+        - pg_isready
+        - -h
+        - 127.0.0.1
+        - -U
+        - accounts
+      interval: 3s
+      retries: 20
+  auth-db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_DB: auth
+      POSTGRES_PASSWORD: local-auth
+    volumes:
+      - auth-data:/var/lib/postgresql/data
+      - ./services/accounts/auth-init.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
+    healthcheck:
+      test:
+        - CMD
+        - pg_isready
+        - -h
+        - 127.0.0.1
+        - -U
+        - auth
+      interval: 3s
+      retries: 20
+  auth:
+    image: public.ecr.aws/supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      API_EXTERNAL_URL: http://auth:9999
+      GOTRUE_SITE_URL: http://localhost:8082
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://auth:local-auth@auth-db:5432/auth?sslmode=disable
+      GOTRUE_JWT_SECRET: ${LOCAL_AUTH_SECRET:-local-only-eventhub-jwt-secret-change-before-use}
+      GOTRUE_JWT_EXP: "1800"
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_PASSWORD_MIN_LENGTH: "10"
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - --spider
+        - http://127.0.0.1:9999/health
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  accounts:
+    <<: *app
+    build:
+      context: .
+      target: accounts
+    environment:
+      PGHOST: accounts-db
+      PGUSER: accounts
+      PGDATABASE: accounts
+      PGPASSWORD: ${ACCOUNTS_DB_PASSWORD:-local-accounts}
+      AUTH_MODE: ${AUTH_MODE:-local}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+    depends_on:
+      accounts-db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+  catalog-db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_USER: catalog
+      POSTGRES_DB: catalog
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-local-catalog}
+    volumes: ["catalog-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","catalog"]
+      interval: 3s
+      retries: 20
+  rabbit:
+    image: rabbitmq:4-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
+    hostname: rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: hub
+      RABBITMQ_DEFAULT_PASS: ${CATALOG_MQ_PASSWORD:-local-messaging}
+    volumes: ["rabbit-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  catalog:
+    <<: *app
+    restart: unless-stopped
+    build: {context: ., target: catalog}
+    environment:
+      PGHOST: catalog-db
+      PGUSER: catalog
+      PGDATABASE: catalog
+      PGPASSWORD: ${CATALOG_DB_PASSWORD:-local-catalog}
+      GATEWAY_SERVICE_KEY: ${GATEWAY_SERVICE_KEY:-dev-only-gateway}
+      AMQP_URL: amqp://hub:${CATALOG_MQ_PASSWORD:-local-messaging}@rabbit
+    depends_on:
+      catalog-db: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+volumes:
+  booking-data:
+  accounts-data:
+  auth-data:
+  catalog-data:
+  rabbit-data:

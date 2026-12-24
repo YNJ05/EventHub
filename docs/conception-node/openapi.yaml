@@ -1,0 +1,1187 @@
+openapi: 3.1.0
+info:
+  title: EventHub — identité, catalogue et réservation
+  version: 0.4.0
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+paths:
+  /orders:
+    post:
+      operationId: holdOrder
+      description: Réserver des tarifs distincts du même événement. Une même clé avec le même corps
+        restitue la réponse initiale.
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Hold"
+            example:
+              event_id: 7301382b-042a-4900-a735-b45676036169
+              items:
+                - ticket_type_id: 0d0e022f-075b-45e3-9672-d7376ae0e830
+                  quantity: 2
+      responses:
+        "201":
+          $ref: "#/components/responses/Order"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /orders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: readOwnOrder
+      responses:
+        "200":
+          $ref: "#/components/responses/Order"
+        default:
+          $ref: "#/components/responses/Error"
+  /orders/{id}/payment:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: startPayment
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - payment_token
+              properties:
+                payment_token:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  writeOnly: true
+      responses:
+        "202":
+          $ref: "#/components/responses/Order"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+      description: Contrat cible du futur service Payment. Opération non exposée à cette étape.
+  /orders/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      operationId: requestCancellation
+      parameters:
+        - $ref: "#/components/parameters/Key"
+      responses:
+        "202":
+          $ref: "#/components/responses/Order"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+      description: Annuler une retenue sans débit ou demander une révocation avant remboursement. La clé
+        UUID est obligatoire.
+  /tickets/{id}/qr:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: downloadOwnTicket
+      responses:
+        "200":
+          description: QR du billet
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "202":
+          description: Image en préparation. Réessayer après le délai Retry-After.
+        default:
+          $ref: "#/components/responses/Error"
+  /checkins:
+    post:
+      operationId: checkIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - code
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+      responses:
+        "200":
+          description: Admission enregistrée
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /auth/register:
+    post:
+      operationId: register
+      description: Inscription participant. Confirmation selon le fournisseur.
+      responses:
+        "201":
+          description: Inscription participant. Confirmation selon le fournisseur.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required:
+                      - confirmation_required
+                    additionalProperties: false
+                    properties:
+                      confirmation_required:
+                        const: true
+                  - type: object
+                    required:
+                      - access_token
+                      - token_type
+                      - expires_in
+                    additionalProperties: false
+                    properties:
+                      access_token:
+                        type: string
+                      token_type:
+                        const: Bearer
+                      expires_in:
+                        type: integer
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Registration"
+      security: []
+  /auth/login:
+    post:
+      operationId: login
+      description: Session et profil
+      responses:
+        "200":
+          description: Session et profil
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      security: []
+  /me:
+    get:
+      operationId: profile
+      description: Profil actif
+      responses:
+        "200":
+          description: Profil actif
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: rename
+      description: Modifier son nom
+      responses:
+        "200":
+          description: Modifier son nom
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - display_name
+              additionalProperties: false
+              properties:
+                display_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+  /admin/users:
+    get:
+      operationId: listProfiles
+      description: Administrateur du fournisseur actif
+      responses:
+        "200":
+          description: Administrateur du fournisseur actif
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/users/{id}/block:
+    post:
+      operationId: blockProfile
+      description: Modérer un profil non administrateur
+      responses:
+        "200":
+          description: Modérer un profil non administrateur
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+  /admin/users/{id}/unblock:
+    post:
+      operationId: unblockProfile
+      description: Modérer un profil non administrateur
+      responses:
+        "200":
+          description: Modérer un profil non administrateur
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+      parameters:
+        - $ref: "#/components/parameters/Id"
+  /admin/users/{id}/role:
+    post:
+      operationId: roleProfile
+      description: Modérer un profil non administrateur
+      responses:
+        "200":
+          description: Modérer un profil non administrateur
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        default:
+          $ref: "#/components/responses/Error"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - role
+              additionalProperties: false
+              properties:
+                role:
+                  enum:
+                    - attendee
+                    - organizer
+      parameters:
+        - $ref: "#/components/parameters/Id"
+  /categories:
+    get:
+      operationId: categories
+      summary: Lister les catégories
+      tags:
+        - Catalog
+      parameters: []
+      security: []
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  enum:
+                    - concert
+                    - sports
+                    - conference
+                    - workshop
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /events:
+    get:
+      operationId: searchEvents
+      summary: Rechercher les événements publiés à venir
+      tags:
+        - Catalog
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            enum:
+              - concert
+              - sports
+              - conference
+              - workshop
+        - in: query
+          name: city
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: status
+          schema:
+            enum:
+              - DRAFT
+              - PENDING_REVIEW
+              - PUBLISHED
+              - SUSPENDED
+              - REMOVED
+              - CANCELLED
+      security: []
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createEvent
+      summary: Créer un brouillon comme organisateur
+      tags:
+        - Catalog
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewEvent"
+      responses:
+        "201":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /events/{id}:
+    get:
+      operationId: eventDetail
+      summary: Consulter un événement publié
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      security: []
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: editEvent
+      summary: Modifier son événement avant approbation
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventPatch"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /events/{id}/availability:
+    get:
+      operationId: eventStock
+      summary: Places restantes par tarif après synchronisation
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      security: []
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Availability"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /organizer/events:
+    get:
+      operationId: ownEvents
+      summary: Lister ses événements
+      tags:
+        - Catalog
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            enum:
+              - concert
+              - sports
+              - conference
+              - workshop
+        - in: query
+          name: city
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: status
+          schema:
+            enum:
+              - DRAFT
+              - PENDING_REVIEW
+              - PUBLISHED
+              - SUSPENDED
+              - REMOVED
+              - CANCELLED
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/events:
+    get:
+      operationId: moderateEvents
+      summary: Lister les événements en modération
+      tags:
+        - Catalog
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            enum:
+              - concert
+              - sports
+              - conference
+              - workshop
+        - in: query
+          name: city
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: cursor
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: status
+          schema:
+            enum:
+              - DRAFT
+              - PENDING_REVIEW
+              - PUBLISHED
+              - SUSPENDED
+              - REMOVED
+              - CANCELLED
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /events/{id}/publish:
+    post:
+      operationId: publishEvent
+      summary: Soumettre à modération
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /events/{id}/cancel:
+    post:
+      operationId: cancelEvent
+      summary: Annuler son événement
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/events/{id}/approve:
+    post:
+      operationId: approveEvent
+      summary: Approuver ou réactiver
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/events/{id}/suspend:
+    post:
+      operationId: suspendEvent
+      summary: Suspendre les ventes
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/events/{id}:
+    delete:
+      operationId: removeEvent
+      summary: Retirer un événement en conservant son historique
+      tags:
+        - Catalog
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Succès
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+  /orders/{id}/history:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: orderHistory
+      description: Historique chronologique réservé au propriétaire. Les données privées des événements ne
+        sont pas renvoyées.
+      responses:
+        "200":
+          description: Versions du flux
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - kind
+                    - version
+                    - schema_version
+                    - occurred_at
+                  properties:
+                    kind:
+                      type: string
+                    version: &a1
+                      type: integer
+                      minimum: 1
+                    schema_version: *a1
+                    occurred_at:
+                      type: string
+                      format: date-time
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Order:
+      description: État connu à la réponse. Consulter GET /orders/{id} pour le résultat définitif.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Order"
+    Error:
+      description: 401 sans session valide, 403 sans droit, 404 introuvable, 422 corps invalide ou 503
+        indisponible.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: Stock insuffisant, clé réutilisée avec un autre corps ou transition impossible.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      required:
+        - code
+        - trace_id
+      properties:
+        code:
+          type: string
+        trace_id:
+          type: string
+          pattern: ^[a-f0-9]{32}$
+    Hold:
+      type: object
+      additionalProperties: false
+      required:
+        - event_id
+        - items
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            type: object
+            required:
+              - ticket_type_id
+              - quantity
+            additionalProperties: false
+            properties:
+              ticket_type_id:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 8
+    Order:
+      type: object
+      required:
+        - id
+        - state
+        - expires_at
+        - total_cents
+        - currency
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          enum:
+            - HELD
+            - PAYING
+            - RECONCILING
+            - PAID
+            - COMPLETED
+            - EXPIRED
+            - REVOKING
+            - REFUNDING
+            - CANCELLED
+        expires_at:
+          type: string
+          format: date-time
+        total_cents:
+          type: integer
+          minimum: 0
+        currency:
+          const: MAD
+        ticket_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        version: *a1
+        starts_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        event_id: &a2
+          type: string
+          format: uuid
+        buyer_id: *a2
+        captured_cents: &a3
+          type: integer
+          minimum: 0
+        refund_due_cents: *a3
+        refunded_cents: *a3
+        reason:
+          enum:
+            - attendee
+            - organizer
+            - late_capture
+            - issuance_failed
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - ticket_type_id
+              - quantity
+            properties:
+              ticket_type_id: *a2
+              quantity: *a1
+              unit_price_cents: *a3
+    Profile:
+      type: object
+      required:
+        - id
+        - email
+        - display_name
+        - role
+        - blocked
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        role:
+          enum:
+            - attendee
+            - organizer
+            - administrator
+        blocked:
+          type: boolean
+    Credentials:
+      type: object
+      required:
+        - email
+        - password
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+    Registration:
+      type: object
+      required:
+        - email
+        - password
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+          minLength: 10
+    Session:
+      type: object
+      required:
+        - access_token
+        - token_type
+        - expires_in
+        - user
+      additionalProperties: false
+      properties:
+        access_token:
+          type: string
+        token_type:
+          const: Bearer
+        expires_in:
+          type: integer
+        user:
+          $ref: "#/components/schemas/Profile"
+    NewEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - city
+        - venue
+        - category
+        - starts_at
+        - tariffs
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        city:
+          type: string
+          minLength: 1
+          maxLength: 160
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          enum:
+            - concert
+            - sports
+            - conference
+            - workshop
+        starts_at:
+          type: string
+          format: date-time
+        tariffs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - name
+              - capacity
+              - price_cents
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              capacity:
+                type: integer
+                minimum: 1
+                maximum: 1000000
+              price_cents:
+                type: integer
+                minimum: 0
+                maximum: 100000000
+          minItems: 1
+          maxItems: 25
+        description:
+          type: string
+          maxLength: 5000
+    EventPatch:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        city:
+          type: string
+          minLength: 1
+          maxLength: 160
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          enum:
+            - concert
+            - sports
+            - conference
+            - workshop
+        starts_at:
+          type: string
+          format: date-time
+        tariffs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - name
+              - capacity
+              - price_cents
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              capacity:
+                type: integer
+                minimum: 1
+                maximum: 1000000
+              price_cents:
+                type: integer
+                minimum: 0
+                maximum: 100000000
+          minItems: 1
+          maxItems: 25
+        description:
+          type: string
+          maxLength: 5000
+      minProperties: 1
+    Event:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - city
+        - venue
+        - category
+        - starts_at
+        - tariffs
+        - description
+        - id
+        - organizer_id
+        - status
+        - revision
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        city:
+          type: string
+          minLength: 1
+          maxLength: 160
+        venue:
+          type: string
+          minLength: 1
+          maxLength: 160
+        category:
+          enum:
+            - concert
+            - sports
+            - conference
+            - workshop
+        starts_at:
+          type: string
+          format: date-time
+        tariffs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - name
+              - capacity
+              - price_cents
+              - ticket_type_id
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              capacity:
+                type: integer
+                minimum: 1
+                maximum: 1000000
+              price_cents:
+                type: integer
+                minimum: 0
+                maximum: 100000000
+              ticket_type_id:
+                type: string
+                format: uuid
+        description:
+          type: string
+          maxLength: 5000
+        id:
+          type: string
+          format: uuid
+        organizer_id:
+          type: string
+          format: uuid
+        status:
+          enum:
+            - DRAFT
+            - PENDING_REVIEW
+            - PUBLISHED
+            - SUSPENDED
+            - REMOVED
+            - CANCELLED
+        revision:
+          type: integer
+          minimum: 1
+    EventPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    Availability:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - tariffs
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        tariffs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - ticket_type_id
+              - available
+            properties:
+              ticket_type_id:
+                type: string
+                format: uuid
+              available:
+                type: integer
+                minimum: 0
